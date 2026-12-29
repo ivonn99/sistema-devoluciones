@@ -575,7 +575,7 @@ const PendientesRepresentante = () => {
   };
 
   return (
-    <div className="container-fluid py-4">
+    <div className="container-fluid py-4 pendientes-representante">
       {/* Header */}
       <div className="card border-danger mb-4 shadow-sm">
         <div className="card-header bg-danger text-white">

@@ -3,6 +3,32 @@
 /* ========== CUSTOMIZACIONES MÍNIMAS ========== */
 /* Los estilos ahora usan principalmente clases de Bootstrap */
 
+.dashboard-tabs .nav-link {
+  cursor: pointer;
+}
+
+[data-theme="dark"] .dashboard-tabs {
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .dashboard-tabs .nav-link {
+  color: #cbd5e1;
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .dashboard-tabs .nav-link:hover,
+[data-theme="dark"] .dashboard-tabs .nav-link:focus {
+  color: #f8fafc;
+  border-color: #334155 #334155 transparent;
+}
+
+[data-theme="dark"] .dashboard-tabs .nav-link.active {
+  color: #93c5fd;
+  background: #1e293b;
+  border-color: #334155 #334155 #1e293b;
+}
+
 /* Búsqueda personalizada */
 .busqueda-container {
   position: relative;

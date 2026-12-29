@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
-import { BarChart3, TrendingUp, Clock, AlertTriangle, Download, Calendar, Filter, User, Package } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { BarChart3, TrendingUp, Clock, AlertTriangle, Download, Calendar, Filter, User, Package, LayoutGrid } from 'lucide-react';
 import useDevolucionesStore from '../../stores/devolucionesStore';
+import { supabase } from '../../config/supabase';
 import { BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import './reportes.css';
 
@@ -88,9 +90,166 @@ const obtenerFechaActualCDMX = () => {
   return new Date(`${valores.year}-${valores.month}-${valores.day}T23:59:59.999`);
 };
 
+const TABS_REPORTES = ['tendencia', 'vendedores', 'tiempos', 'resumen'];
+
+const ETIQUETAS_RANGO = {
+  ultimos_7: 'Últimos 7 días',
+  ultimos_15: 'Últimos 15 días',
+  ultimos_30: 'Últimos 30 días',
+  ultimos_90: 'Últimos 90 días',
+  mes_actual: 'Mes actual',
+  anio_actual: 'Año actual',
+  personalizado: 'Personalizado'
+};
+
+const OPCIONES_RANGO = Object.entries(ETIQUETAS_RANGO).map(([value, label]) => ({ value, label }));
+
+const etiquetaPeriodo = (filtroTiempo) => {
+  if (!filtroTiempo) return ETIQUETAS_RANGO.ultimos_30;
+  if (filtroTiempo.rangoFecha === 'personalizado') {
+    if (filtroTiempo.fechaInicio && filtroTiempo.fechaFin) {
+      return `Del ${filtroTiempo.fechaInicio} al ${filtroTiempo.fechaFin}`;
+    }
+    return 'Personalizado';
+  }
+  return ETIQUETAS_RANGO[filtroTiempo.rangoFecha] || ETIQUETAS_RANGO.ultimos_30;
+};
+
+const diasEntre = (inicio, fin) => {
+  if (!inicio || !fin) return null;
+  const ms = new Date(fin) - new Date(inicio);
+  if (Number.isNaN(ms)) return null;
+  return ms > 0 ? ms / (1000 * 60 * 60 * 24) : 0;
+};
+
+const promedio = (valores) => {
+  if (!valores.length) return null;
+  return valores.reduce((sum, valor) => sum + valor, 0) / valores.length;
+};
+
+const formatearDias = (valor) => {
+  if (valor > 0 && valor < 0.1) return '<0.1';
+  return valor.toFixed(1);
+};
+
+const calcularTiemposDevolucion = (dev, movimientos) => {
+  const total = diasEntre(dev.fecha_registro_almacen, dev.fecha_registrada_pnv);
+  if (total === null || !movimientos?.length) return null;
+
+  const pasos = [...movimientos].sort((a, b) => new Date(a.fecha_cambio) - new Date(b.fecha_cambio));
+  const primeraCredito = pasos.find(paso => paso.proceso_nuevo === 'credito');
+  const fin = dev.fecha_registrada_pnv;
+
+  let enCredito = 0;
+  let enRepresentante = 0;
+  let enAlmacen = 0;
+  let tuvoCredito = false;
+  let tuvoRepresentante = false;
+  let tuvoAlmacen = false;
+
+  pasos.forEach((paso, index) => {
+    const hasta = index + 1 < pasos.length ? pasos[index + 1].fecha_cambio : fin;
+    const duracion = diasEntre(paso.fecha_cambio, hasta);
+    if (duracion === null) return;
+
+    if (paso.proceso_nuevo === 'credito') {
+      enCredito += duracion;
+      tuvoCredito = true;
+    } else if (paso.proceso_nuevo === 'representante') {
+      enRepresentante += duracion;
+      tuvoRepresentante = true;
+    } else if (paso.proceso_nuevo === 'almacen') {
+      enAlmacen += duracion;
+      tuvoAlmacen = true;
+    }
+  });
+
+  return {
+    total,
+    hastaCredito: primeraCredito ? diasEntre(dev.fecha_registro_almacen, primeraCredito.fecha_cambio) : null,
+    enCredito: tuvoCredito ? enCredito : null,
+    enRepresentante: tuvoRepresentante ? enRepresentante : null,
+    enAlmacen: tuvoAlmacen ? enAlmacen : null
+  };
+};
+
+const obtenerRangoFechas = (filtroTiempo) => {
+  const hoyCDMX = obtenerFechaActualCDMX();
+  let inicio = new Date();
+  let fin = hoyCDMX;
+  const rangoFecha = filtroTiempo?.rangoFecha || 'ultimos_30';
+
+  switch (rangoFecha) {
+    case 'ultimos_7': {
+      const fechaInicio = new Date(hoyCDMX);
+      fechaInicio.setDate(fechaInicio.getDate() - 7);
+      inicio = normalizarInicioDiaCDMX(fechaInicio);
+      fin = hoyCDMX;
+      break;
+    }
+    case 'ultimos_15': {
+      const fechaInicio = new Date(hoyCDMX);
+      fechaInicio.setDate(fechaInicio.getDate() - 15);
+      inicio = normalizarInicioDiaCDMX(fechaInicio);
+      fin = hoyCDMX;
+      break;
+    }
+    case 'ultimos_30': {
+      const fechaInicio = new Date(hoyCDMX);
+      fechaInicio.setDate(fechaInicio.getDate() - 30);
+      inicio = normalizarInicioDiaCDMX(fechaInicio);
+      fin = hoyCDMX;
+      break;
+    }
+    case 'ultimos_90': {
+      const fechaInicio = new Date(hoyCDMX);
+      fechaInicio.setDate(fechaInicio.getDate() - 90);
+      inicio = normalizarInicioDiaCDMX(fechaInicio);
+      fin = hoyCDMX;
+      break;
+    }
+    case 'mes_actual': {
+      const ahora = new Date();
+      const fechaCDMX = new Date(ahora.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
+      inicio = new Date(fechaCDMX.getFullYear(), fechaCDMX.getMonth(), 1);
+      fin = hoyCDMX;
+      break;
+    }
+    case 'anio_actual': {
+      const ahora = new Date();
+      const fechaCDMX = new Date(ahora.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
+      inicio = new Date(fechaCDMX.getFullYear(), 0, 1);
+      fin = hoyCDMX;
+      break;
+    }
+    case 'personalizado':
+      if (filtroTiempo?.fechaInicio && filtroTiempo?.fechaFin) {
+        return {
+          inicio: normalizarInicioDiaCDMX(filtroTiempo.fechaInicio),
+          fin: normalizarFinDiaCDMX(filtroTiempo.fechaFin)
+        };
+      }
+      return { inicio: normalizarInicioDiaCDMX(new Date()), fin: hoyCDMX };
+    default: {
+      const fechaInicio = new Date(hoyCDMX);
+      fechaInicio.setDate(fechaInicio.getDate() - 30);
+      inicio = normalizarInicioDiaCDMX(fechaInicio);
+      fin = hoyCDMX;
+    }
+  }
+
+  return { inicio, fin };
+};
+
 const Reportes = () => {
   const { fetchAllDevolucionesForReports, loading } = useDevolucionesStore();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const tabActiva = TABS_REPORTES.includes(tabParam) ? tabParam : 'tendencia';
   const [devolucionesParaReportes, setDevolucionesParaReportes] = useState([]);
+  const [seguimientoReportes, setSeguimientoReportes] = useState([]);
+  const [seguimientoCargado, setSeguimientoCargado] = useState(false);
+  const [errorSeguimiento, setErrorSeguimiento] = useState('');
   
   // Estados para filtros
   const [filtros, setFiltros] = useState({
@@ -99,6 +258,12 @@ const Reportes = () => {
     fechaFin: '',
     empresa: 'todas',
     vendedor: 'todos'
+  });
+  const [tiemposPorTab, setTiemposPorTab] = useState({
+    resumen: null,
+    tiempos: null,
+    tendencia: null,
+    vendedores: null
   });
 
   // Cargar todas las devoluciones del último año para reportes
@@ -116,104 +281,85 @@ const Reportes = () => {
     cargarDevoluciones();
   }, [filtros.empresa]); // Recargar cuando cambie el filtro de empresa
 
+  useEffect(() => {
+    const cargarSeguimiento = async () => {
+      setSeguimientoCargado(false);
+      setErrorSeguimiento('');
+      const pageSize = 1000;
+      let from = 0;
+      let todos = [];
+
+      try {
+        while (true) {
+          const { data, error } = await supabase
+            .from('devoluciones_seguimiento')
+            .select('devolucion_id, fecha_cambio, proceso_nuevo')
+            .order('fecha_cambio', { ascending: true })
+            .range(from, from + pageSize - 1);
+
+          if (error) throw error;
+          todos = todos.concat(data || []);
+          if (!data || data.length < pageSize) break;
+          from += pageSize;
+        }
+        setSeguimientoReportes(todos);
+      } catch (error) {
+        setSeguimientoReportes([]);
+        setErrorSeguimiento(error.message || 'No se pudo cargar el historial de seguimiento');
+      } finally {
+        setSeguimientoCargado(true);
+      }
+    };
+
+    cargarSeguimiento();
+  }, []);
+
   // Obtener lista única de vendedores
   const vendedoresUnicos = useMemo(() => {
     const vendedores = [...new Set(devolucionesParaReportes.map(d => d.vendedor_nombre).filter(Boolean))];
     return vendedores.sort();
   }, [devolucionesParaReportes]);
 
-  // Calcular rango de fechas según filtro (normalizado a CDMX)
-  const obtenerRangoFechas = () => {
-    const hoyCDMX = obtenerFechaActualCDMX();
-    let inicio = new Date();
-    let fin = hoyCDMX;
-    
-    switch (filtros.rangoFecha) {
-      case 'ultimos_7': {
-        const fechaInicio = new Date(hoyCDMX);
-        fechaInicio.setDate(fechaInicio.getDate() - 7);
-        inicio = normalizarInicioDiaCDMX(fechaInicio);
-        fin = hoyCDMX;
-        break;
-      }
-      case 'ultimos_15': {
-        const fechaInicio = new Date(hoyCDMX);
-        fechaInicio.setDate(fechaInicio.getDate() - 15);
-        inicio = normalizarInicioDiaCDMX(fechaInicio);
-        fin = hoyCDMX;
-        break;
-      }
-      case 'ultimos_30': {
-        const fechaInicio = new Date(hoyCDMX);
-        fechaInicio.setDate(fechaInicio.getDate() - 30);
-        inicio = normalizarInicioDiaCDMX(fechaInicio);
-        fin = hoyCDMX;
-        break;
-      }
-      case 'ultimos_90': {
-        const fechaInicio = new Date(hoyCDMX);
-        fechaInicio.setDate(fechaInicio.getDate() - 90);
-        inicio = normalizarInicioDiaCDMX(fechaInicio);
-        fin = hoyCDMX;
-        break;
-      }
-      case 'mes_actual': {
-        const ahora = new Date();
-        const fechaCDMX = new Date(ahora.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
-        inicio = new Date(fechaCDMX.getFullYear(), fechaCDMX.getMonth(), 1);
-        fin = hoyCDMX;
-        break;
-      }
-      case 'anio_actual': {
-        const ahora = new Date();
-        const fechaCDMX = new Date(ahora.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
-        inicio = new Date(fechaCDMX.getFullYear(), 0, 1);
-        fin = hoyCDMX;
-        break;
-      }
-      case 'personalizado':
-        if (filtros.fechaInicio && filtros.fechaFin) {
-          return {
-            inicio: normalizarInicioDiaCDMX(filtros.fechaInicio),
-            fin: normalizarFinDiaCDMX(filtros.fechaFin)
-          };
-        }
-        return { inicio: normalizarInicioDiaCDMX(new Date()), fin: hoyCDMX };
-      default: {
-        const fechaInicio = new Date(hoyCDMX);
-        fechaInicio.setDate(fechaInicio.getDate() - 30);
-        inicio = normalizarInicioDiaCDMX(fechaInicio);
-        fin = hoyCDMX;
-      }
-    }
-    
-    return { inicio, fin };
-  };
+  const tiempoGeneral = useMemo(() => ({
+    rangoFecha: filtros.rangoFecha,
+    fechaInicio: filtros.fechaInicio,
+    fechaFin: filtros.fechaFin
+  }), [filtros.rangoFecha, filtros.fechaInicio, filtros.fechaFin]);
 
-  // Filtrar devoluciones según criterios (con manejo correcto de fechas)
-  const devolucionesFiltradas = useMemo(() => {
-    const { inicio, fin } = obtenerRangoFechas();
-    
+  const obtenerTiempoTab = (tab) => tiemposPorTab[tab] || tiempoGeneral;
+
+  const filtrarPorTiempo = (tiempo) => {
+    const { inicio, fin } = obtenerRangoFechas(tiempo);
     if (!inicio || !fin) return [];
-    
+
     return devolucionesParaReportes.filter(dev => {
       if (!dev.fecha_devolucion) return false;
-      
-      // Convertir fecha de devolución a objeto Date y comparar
       const fechaDev = new Date(dev.fecha_devolucion);
-      
-      // Comparar considerando zona horaria CDMX
       const cumpleRango = fechaDev >= inicio && fechaDev <= fin;
-      // Empresa ya está filtrada en la carga inicial
       const cumpleVendedor = filtros.vendedor === 'todos' || dev.vendedor_nombre === filtros.vendedor;
-
       return cumpleRango && cumpleVendedor;
     });
-  }, [devolucionesParaReportes, filtros]);
+  };
 
-  // Calcular KPIs de tiempos con fechas reales
+  const datosPorTab = useMemo(() => ({
+    resumen: filtrarPorTiempo(obtenerTiempoTab('resumen')),
+    tiempos: filtrarPorTiempo(obtenerTiempoTab('tiempos')),
+    tendencia: filtrarPorTiempo(obtenerTiempoTab('tendencia')),
+    vendedores: filtrarPorTiempo(obtenerTiempoTab('vendedores'))
+  }), [devolucionesParaReportes, filtros.vendedor, tiempoGeneral, tiemposPorTab]);
+
+  const seguimientoPorDevolucion = useMemo(() => {
+    const mapa = {};
+    seguimientoReportes.forEach(movimiento => {
+      if (!mapa[movimiento.devolucion_id]) mapa[movimiento.devolucion_id] = [];
+      mapa[movimiento.devolucion_id].push(movimiento);
+    });
+    return mapa;
+  }, [seguimientoReportes]);
+
+  // Calcular KPIs de tiempos con el historial real de seguimiento
   const calcularTiemposPromedio = useMemo(() => {
-    const finalizadas = devolucionesFiltradas.filter(d => 
+    const finalizadas = datosPorTab.tiempos.filter(d => 
       d.estado_actual === 'registrada_pnv' && 
       d.fecha_registro_almacen && 
       d.fecha_registrada_pnv
@@ -221,71 +367,37 @@ const Reportes = () => {
     
     if (finalizadas.length === 0) return null;
 
-    const tiempos = finalizadas.map(dev => {
-      const registro = new Date(dev.fecha_registro_almacen);
-      const finalizado = new Date(dev.fecha_registrada_pnv);
-      
-      // Calcular tiempo total en días (con decimales)
-      const tiempoTotalMs = finalizado - registro;
-      const tiempoTotal = tiempoTotalMs / (1000 * 60 * 60 * 24);
-      
-      // Si hay fecha de paso a crédito, calcular tiempos reales
-      // Por ahora usamos estimaciones si no hay datos de seguimiento
-      let almacenCredito = tiempoTotal * 0.4; // Estimación: 40% del tiempo
-      let creditoFinalizado = tiempoTotal * 0.6; // Estimación: 60% del tiempo
-      
-      // Si es excepción, ajustar tiempos (hay paso por representante)
-      const esExcepcion = dev.tipo_excepcion !== null && dev.tipo_excepcion !== undefined;
-      let representante = 0;
-      
-      if (esExcepcion) {
-        representante = tiempoTotal * 0.3; // Estimación para excepciones
-        almacenCredito = tiempoTotal * 0.3;
-        creditoFinalizado = tiempoTotal * 0.4;
-      }
-      
-      return {
-        total: tiempoTotal,
-        almacenCredito: almacenCredito > 0 ? almacenCredito : 0,
-        creditoFinalizado: creditoFinalizado > 0 ? creditoFinalizado : 0,
-        representante: representante > 0 ? representante : 0
-      };
-    });
+    const tiempos = finalizadas
+      .map(dev => calcularTiemposDevolucion(dev, seguimientoPorDevolucion[dev.id]))
+      .filter(Boolean);
 
-    const totalPromedio = tiempos.reduce((sum, t) => sum + t.total, 0) / tiempos.length;
-    const almacenPromedio = tiempos.reduce((sum, t) => sum + t.almacenCredito, 0) / tiempos.length;
-    const creditoPromedio = tiempos.reduce((sum, t) => sum + t.creditoFinalizado, 0) / tiempos.length;
-    const tiemposRepresentante = tiempos.filter(t => t.representante > 0);
-    const representantePromedio = tiemposRepresentante.length > 0
-      ? tiemposRepresentante.reduce((sum, t) => sum + t.representante, 0) / tiemposRepresentante.length
-      : 0;
+    if (tiempos.length === 0) return null;
+
+    const hastaCredito = tiempos.map(t => t.hastaCredito).filter(valor => valor !== null);
+    const enCredito = tiempos.map(t => t.enCredito).filter(valor => valor !== null);
+    const enRepresentante = tiempos.map(t => t.enRepresentante).filter(valor => valor !== null);
+    const enAlmacen = tiempos.map(t => t.enAlmacen).filter(valor => valor !== null);
 
     return {
-      total: totalPromedio,
-      almacenCredito: almacenPromedio,
-      creditoFinalizado: creditoPromedio,
-      representante: representantePromedio
+      total: promedio(tiempos.map(t => t.total)),
+      hastaCredito: promedio(hastaCredito),
+      enCredito: promedio(enCredito),
+      enRepresentante: promedio(enRepresentante),
+      enAlmacen: promedio(enAlmacen),
+      usadas: tiempos.length,
+      finalizadas: finalizadas.length,
+      conCredito: hastaCredito.length,
+      conRepresentante: enRepresentante.length,
+      conAlmacen: enAlmacen.length
     };
-  }, [devolucionesFiltradas]);
+  }, [datosPorTab.tiempos, seguimientoPorDevolucion]);
 
-  // Obtener período amplio para análisis de top vendedores (último año o todos)
-  // Ya tenemos todas las devoluciones del último año cargadas en devolucionesParaReportes
-  const obtenerDevolucionesParaTopVendedores = useMemo(() => {
-    // Ya están filtradas por empresa en la carga inicial
-    // Devolver todas las devoluciones cargadas (ya son del último año)
-    return devolucionesParaReportes.filter(dev => {
-      if (!dev.fecha_devolucion) return false;
-      // Ya están filtradas por empresa en fetchAllDevolucionesForReports
-      return true;
-    });
-  }, [devolucionesParaReportes]);
-
-  // Top 10 vendedores con análisis detallado (evaluación en el tiempo - último año)
+  // Top 10 vendedores con el mismo período predeterminado de las demás pestañas
   const topVendedores = useMemo(() => {
     const conteo = {};
-    const totalParaPorcentaje = obtenerDevolucionesParaTopVendedores.length;
+    const totalParaPorcentaje = datosPorTab.vendedores.length;
     
-    obtenerDevolucionesParaTopVendedores.forEach(dev => {
+    datosPorTab.vendedores.forEach(dev => {
       if (dev.vendedor_nombre) {
         if (!conteo[dev.vendedor_nombre]) {
           conteo[dev.vendedor_nombre] = {
@@ -331,11 +443,11 @@ const Reportes = () => {
       }))
       .sort((a, b) => b.cantidad - a.cantidad)
       .slice(0, 10);
-  }, [obtenerDevolucionesParaTopVendedores]);
+  }, [datosPorTab.vendedores]);
 
-  // Tendencia temporal: usar período amplio pero mostrar el rango filtrado
+  // Tendencia temporal: usar el período de la pestaña Tendencia
   const tendenciaTemporal = useMemo(() => {
-    const { inicio, fin } = obtenerRangoFechas();
+    const { inicio, fin } = obtenerRangoFechas(obtenerTiempoTab('tendencia'));
     if (!inicio || !fin) return [];
     
     const diasTotales = Math.ceil((fin - inicio) / (1000 * 60 * 60 * 24));
@@ -348,8 +460,7 @@ const Reportes = () => {
 
     const grupos = {};
     
-    // Usar devoluciones filtradas para la tendencia (respetar el rango seleccionado)
-    devolucionesFiltradas.forEach(dev => {
+    datosPorTab.tendencia.forEach(dev => {
       if (!dev.fecha_devolucion) return;
       
       const fecha = new Date(dev.fecha_devolucion);
@@ -394,21 +505,46 @@ const Reportes = () => {
         cantidad: datos.cantidad 
       }))
       .sort((a, b) => a.fechaKey.localeCompare(b.fechaKey));
-  }, [devolucionesFiltradas]);
+  }, [datosPorTab.tendencia, tiemposPorTab.tendencia, tiempoGeneral]);
 
   // Estadísticas generales
   const estadisticas = useMemo(() => ({
-    totalFinalizadas: devolucionesFiltradas.filter(d => d.estado_actual === 'registrada_pnv').length,
-    enCredito: devolucionesFiltradas.filter(d => d.proceso_en === 'credito' && d.estado_actual !== 'registrada_pnv').length,
-    conExcepcion: devolucionesFiltradas.filter(d => d.tipo_excepcion !== null).length,
-    rechazadas: devolucionesFiltradas.filter(d => d.estado_actual === 'rechazada').length
-  }), [devolucionesFiltradas]);
+    totalFinalizadas: datosPorTab.resumen.filter(d => d.estado_actual === 'registrada_pnv').length,
+    enCredito: datosPorTab.resumen.filter(d => d.proceso_en === 'credito' && d.estado_actual !== 'registrada_pnv').length,
+    conExcepcion: datosPorTab.resumen.filter(d => d.tipo_excepcion !== null).length,
+    rechazadas: datosPorTab.resumen.filter(d => d.estado_actual === 'rechazada').length
+  }), [datosPorTab.resumen]);
 
   // Colores para gráficos
   const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#84cc16'];
 
   const handleFiltroChange = (campo, valor) => {
     setFiltros(prev => ({ ...prev, [campo]: valor }));
+  };
+
+  const handleTiempoTabChange = (campo, valor) => {
+    setTiemposPorTab(prev => {
+      if (campo === 'rangoFecha' && valor === 'general') {
+        return { ...prev, [tabActiva]: null };
+      }
+
+      const actual = prev[tabActiva] || tiempoGeneral;
+      return {
+        ...prev,
+        [tabActiva]: {
+          ...actual,
+          [campo]: valor
+        }
+      };
+    });
+  };
+
+  const cambiarTab = (tab) => {
+    if (tab === 'tendencia') {
+      setSearchParams({});
+      return;
+    }
+    setSearchParams({ tab });
   };
 
   const exportarDatos = () => {
@@ -483,20 +619,16 @@ const Reportes = () => {
             <div className="col-md-6 col-lg-3">
               <label className="form-label fw-semibold d-flex align-items-center gap-2">
                 <Calendar size={16} />
-                Rango de Fecha
+                Filtro de tiempo general
               </label>
               <select 
                 className="form-select"
                 value={filtros.rangoFecha} 
                 onChange={(e) => handleFiltroChange('rangoFecha', e.target.value)}
               >
-                <option value="ultimos_7">Últimos 7 días</option>
-                <option value="ultimos_15">Últimos 15 días</option>
-                <option value="ultimos_30">Últimos 30 días</option>
-                <option value="ultimos_90">Últimos 90 días</option>
-                <option value="mes_actual">Mes actual</option>
-                <option value="anio_actual">Año actual</option>
-                <option value="personalizado">Personalizado</option>
+                {OPCIONES_RANGO.map(opcion => (
+                  <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
+                ))}
               </select>
             </div>
 
@@ -555,11 +687,123 @@ const Reportes = () => {
                 ))}
               </select>
             </div>
+            <div className="col-12">
+              <small className="text-muted">El filtro de tiempo general se aplica a todas las pestañas. Cada una puede cambiar su propio período.</small>
+            </div>
           </div>
         </div>
       </div>
 
+      <ul className="nav nav-tabs reportes-tabs mb-4">
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'tendencia' ? 'active' : ''}`}
+            onClick={() => cambiarTab('tendencia')}
+          >
+            <TrendingUp size={18} />
+            Tendencia
+            {tiemposPorTab.tendencia && <span className="badge bg-secondary">propio</span>}
+          </button>
+        </li>
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'vendedores' ? 'active' : ''}`}
+            onClick={() => cambiarTab('vendedores')}
+          >
+            <User size={18} />
+            Vendedores
+            {tiemposPorTab.vendedores && <span className="badge bg-secondary">propio</span>}
+          </button>
+        </li>
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'tiempos' ? 'active' : ''}`}
+            onClick={() => cambiarTab('tiempos')}
+          >
+            <Clock size={18} />
+            Tiempos
+            {tiemposPorTab.tiempos && <span className="badge bg-secondary">propio</span>}
+          </button>
+        </li>
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'resumen' ? 'active' : ''}`}
+            onClick={() => cambiarTab('resumen')}
+          >
+            <LayoutGrid size={18} />
+            Resumen
+            {tiemposPorTab.resumen && <span className="badge bg-secondary">propio</span>}
+          </button>
+        </li>
+      </ul>
+
+      <div className="card mb-4 reportes-filtro-tab">
+        <div className="card-body py-3">
+          <div className="row g-3 align-items-end">
+            <div className="col-md-6 col-lg-4">
+              <label className="form-label fw-semibold d-flex align-items-center gap-2">
+                <Calendar size={16} />
+                Período de esta pestaña
+              </label>
+              <select
+                className="form-select"
+                value={tiemposPorTab[tabActiva] ? tiemposPorTab[tabActiva].rangoFecha : 'general'}
+                onChange={(e) => handleTiempoTabChange('rangoFecha', e.target.value)}
+              >
+                <option value="general">Mismo que el filtro general ({etiquetaPeriodo(tiempoGeneral)})</option>
+                {OPCIONES_RANGO.map(opcion => (
+                  <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
+                ))}
+              </select>
+            </div>
+            {tiemposPorTab[tabActiva]?.rangoFecha === 'personalizado' && (
+              <>
+                <div className="col-md-6 col-lg-3">
+                  <label className="form-label fw-semibold">Fecha Inicio</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={tiemposPorTab[tabActiva].fechaInicio}
+                    onChange={(e) => handleTiempoTabChange('fechaInicio', e.target.value)}
+                  />
+                </div>
+                <div className="col-md-6 col-lg-3">
+                  <label className="form-label fw-semibold">Fecha Fin</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={tiemposPorTab[tabActiva].fechaFin}
+                    onChange={(e) => handleTiempoTabChange('fechaFin', e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+            {tiemposPorTab[tabActiva] && (
+              <div className="col-md-6 col-lg-3">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => handleTiempoTabChange('rangoFecha', 'general')}
+                >
+                  Usar filtro general
+                </button>
+              </div>
+            )}
+          </div>
+          <small className="text-muted d-block mt-2">
+            {tiemposPorTab[tabActiva]
+              ? `Esta pestaña usa un período propio: ${etiquetaPeriodo(tiemposPorTab[tabActiva])}`
+              : `Esta pestaña usa el filtro general: ${etiquetaPeriodo(tiempoGeneral)}`}
+          </small>
+        </div>
+      </div>
+
       {/* Estadísticas Generales */}
+      {tabActiva === 'resumen' && (
       <div className="row g-3 mb-4">
         <div className="col-12 col-sm-6 col-lg-3">
           <div className="card border-success shadow-sm hover-lift">
@@ -613,9 +857,28 @@ const Reportes = () => {
           </div>
         </div>
       </div>
+      )}
 
       {/* KPIs de Tiempos */}
-      {calcularTiemposPromedio && (
+      {tabActiva === 'tiempos' && (!seguimientoCargado ? (
+        <div className="card mb-4">
+          <div className="card-body text-center py-5">
+            <div className="spinner-border text-primary mb-3" role="status">
+              <span className="visually-hidden">Cargando...</span>
+            </div>
+            <h5 className="mb-2">Cargando historial de seguimiento</h5>
+            <p className="text-muted mb-0">Calculando tiempos reales de cada etapa</p>
+          </div>
+        </div>
+      ) : errorSeguimiento ? (
+        <div className="card mb-4">
+          <div className="card-body text-center py-5">
+            <AlertTriangle size={48} className="text-warning mb-3" />
+            <h5 className="mb-2">No se pudo cargar el historial</h5>
+            <p className="text-muted mb-0">{errorSeguimiento}</p>
+          </div>
+        </div>
+      ) : calcularTiemposPromedio ? (
         <div className="card mb-4 shadow-sm">
           <div className="card-header bg-light">
             <div className="d-flex align-items-center justify-content-between">
@@ -624,57 +887,72 @@ const Reportes = () => {
                 ⏱️ Tiempos Promedio de Proceso
               </h5>
               <small className="text-muted">
-                Basado en {devolucionesFiltradas.filter(d => d.estado_actual === 'registrada_pnv' && d.fecha_registro_almacen && d.fecha_registrada_pnv).length} devoluciones finalizadas
+                Basado en {calcularTiemposPromedio.usadas} de {calcularTiemposPromedio.finalizadas} devoluciones finalizadas con historial
               </small>
             </div>
           </div>
           <div className="card-body">
             <div className="alert alert-info d-flex align-items-start gap-2 mb-3">
-              <AlertTriangle size={18} className="mt-1" />
+              <Clock size={18} className="mt-1" />
               <small className="mb-0">
-                <strong>Nota:</strong> Los tiempos de almacén→crédito y crédito→finalizado son estimaciones basadas en promedios. 
-                Para tiempos exactos, consulta el historial de seguimiento de cada devolución.
+                <strong>Nota:</strong> Los tiempos salen del historial de seguimiento. Registro → Crédito mide hasta la primera llegada a crédito. En crédito, representante y almacén suman el tiempo real en cada área, incluidas las correcciones.
               </small>
             </div>
             <div className="row g-3">
               <div className="col-md-6 col-lg-3">
                 <div className="card bg-primary text-white shadow-sm">
                   <div className="card-body text-center">
-                    <div className="h2 mb-1 fw-bold">{calcularTiemposPromedio.total.toFixed(1)}</div>
+                    <div className="h2 mb-1 fw-bold">{formatearDias(calcularTiemposPromedio.total)}</div>
                     <div className="small mb-3">días</div>
                     <div className="small opacity-75 fw-semibold">Tiempo Total</div>
                     <div className="small opacity-50">Registro → Finalizado</div>
                   </div>
                 </div>
               </div>
-              <div className="col-md-6 col-lg-3">
-                <div className="card bg-warning text-dark shadow-sm">
-                  <div className="card-body text-center">
-                    <div className="h2 mb-1 fw-bold">{calcularTiemposPromedio.almacenCredito.toFixed(1)}</div>
-                    <div className="small mb-3">días</div>
-                    <div className="small opacity-75 fw-semibold">Almacén → Crédito</div>
-                    <div className="small opacity-50">Tiempo estimado</div>
+              {calcularTiemposPromedio.hastaCredito !== null && (
+                <div className="col-md-6 col-lg-3">
+                  <div className="card bg-warning text-dark shadow-sm">
+                    <div className="card-body text-center">
+                      <div className="h2 mb-1 fw-bold">{formatearDias(calcularTiemposPromedio.hastaCredito)}</div>
+                      <div className="small mb-3">días</div>
+                      <div className="small opacity-75 fw-semibold">Registro → Crédito</div>
+                      <div className="small opacity-50">{calcularTiemposPromedio.conCredito} devoluciones</div>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="col-md-6 col-lg-3">
-                <div className="card bg-info text-white shadow-sm">
-                  <div className="card-body text-center">
-                    <div className="h2 mb-1 fw-bold">{calcularTiemposPromedio.creditoFinalizado.toFixed(1)}</div>
-                    <div className="small mb-3">días</div>
-                    <div className="small opacity-75 fw-semibold">Crédito → Finalizado</div>
-                    <div className="small opacity-50">Tiempo estimado</div>
+              )}
+              {calcularTiemposPromedio.enCredito !== null && (
+                <div className="col-md-6 col-lg-3">
+                  <div className="card bg-info text-white shadow-sm">
+                    <div className="card-body text-center">
+                      <div className="h2 mb-1 fw-bold">{formatearDias(calcularTiemposPromedio.enCredito)}</div>
+                      <div className="small mb-3">días</div>
+                      <div className="small opacity-75 fw-semibold">En Crédito</div>
+                      <div className="small opacity-50">Hasta finalizado</div>
+                    </div>
                   </div>
                 </div>
-              </div>
-              {calcularTiemposPromedio.representante > 0 && (
+              )}
+              {calcularTiemposPromedio.enRepresentante !== null && (
                 <div className="col-md-6 col-lg-3">
                   <div className="card bg-secondary text-white shadow-sm">
                     <div className="card-body text-center">
-                      <div className="h2 mb-1 fw-bold">{calcularTiemposPromedio.representante.toFixed(1)}</div>
+                      <div className="h2 mb-1 fw-bold">{formatearDias(calcularTiemposPromedio.enRepresentante)}</div>
                       <div className="small mb-3">días</div>
-                      <div className="small opacity-75 fw-semibold">Representante → Crédito</div>
-                      <div className="small opacity-50">Casos con excepción</div>
+                      <div className="small opacity-75 fw-semibold">En Representante</div>
+                      <div className="small opacity-50">{calcularTiemposPromedio.conRepresentante} casos con excepción</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {calcularTiemposPromedio.enAlmacen !== null && (
+                <div className="col-md-6 col-lg-3">
+                  <div className="card bg-secondary text-white shadow-sm">
+                    <div className="card-body text-center">
+                      <div className="h2 mb-1 fw-bold">{formatearDias(calcularTiemposPromedio.enAlmacen)}</div>
+                      <div className="small mb-3">días</div>
+                      <div className="small opacity-75 fw-semibold">En Almacén</div>
+                      <div className="small opacity-50">{calcularTiemposPromedio.conAlmacen} correcciones</div>
                     </div>
                   </div>
                 </div>
@@ -682,9 +960,18 @@ const Reportes = () => {
             </div>
           </div>
         </div>
-      )}
+      ) : (
+        <div className="card mb-4">
+          <div className="card-body text-center py-5">
+            <Clock size={48} className="text-muted mb-3" />
+            <h5 className="mb-2">No hay tiempos para mostrar</h5>
+            <p className="text-muted mb-0">Ajusta los filtros para ver devoluciones finalizadas con historial</p>
+          </div>
+        </div>
+      ))}
 
       {/* Gráficos */}
+      {tabActiva === 'vendedores' && (
       <div className="row g-4 mb-4">
         <div className="col-12">
           <div className="card">
@@ -698,8 +985,8 @@ const Reportes = () => {
               <div className="alert alert-info d-flex align-items-start gap-2 mb-3">
                 <AlertTriangle size={18} className="mt-1" />
                 <small className="mb-0">
-                  <strong>Período de análisis:</strong> Último año completo (evaluación histórica en el tiempo). 
-                  Los filtros de empresa se aplican, pero el período es fijo para comparación justa.
+                  <strong>Período de análisis:</strong> {etiquetaPeriodo(obtenerTiempoTab('vendedores'))}. 
+                  Empresa, vendedor y el período de esta pestaña se aplican al Top 10.
                 </small>
               </div>
               {topVendedores.length > 0 ? (
@@ -741,8 +1028,11 @@ const Reportes = () => {
             </div>
           </div>
         </div>
+      </div>
+      )}
 
-        <div className="col-12">
+      {tabActiva === 'tendencia' && (
+        <div className="col-12 mb-4">
           <div className="card">
             <div className="card-header">
               <h5 className="mb-0 d-flex align-items-center gap-2">
@@ -754,10 +1044,7 @@ const Reportes = () => {
               <div className="alert alert-info d-flex align-items-start gap-2 mb-3">
                 <Calendar size={18} className="mt-1" />
                 <small className="mb-0">
-                  <strong>Período de análisis:</strong> {filtros.rangoFecha === 'personalizado' 
-                    ? `Del ${filtros.fechaInicio || 'inicio'} al ${filtros.fechaFin || 'fin'}`
-                    : `Rango seleccionado: ${filtros.rangoFecha.replace('_', ' ')}`
-                  }. La tendencia muestra la evolución en el período filtrado.
+                  <strong>Período de análisis:</strong> {etiquetaPeriodo(obtenerTiempoTab('tendencia'))}. La tendencia muestra la evolución en el período de esta pestaña.
                 </small>
               </div>
               {tendenciaTemporal.length > 0 ? (
@@ -802,9 +1089,10 @@ const Reportes = () => {
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Tabla de Top Vendedores */}
+      {tabActiva === 'vendedores' && (
       <div className="card shadow-sm">
         <div className="card-header bg-primary text-white">
           <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -816,11 +1104,11 @@ const Reportes = () => {
               <span className="badge bg-light text-primary">
                 {topVendedores.length} vendedores
               </span>
-              <small className="opacity-75">Último año</small>
+              <small className="opacity-75">{etiquetaPeriodo(obtenerTiempoTab('vendedores'))}</small>
             </div>
           </div>
           <small className="opacity-75 mt-2 d-block">
-            Evaluación histórica: análisis del último año completo para comparación justa en el tiempo
+            El Top 10 usa el mismo período predeterminado y puede cambiarse en esta pestaña
           </small>
         </div>
         <div className="card-body p-0">
@@ -980,6 +1268,7 @@ const Reportes = () => {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 };

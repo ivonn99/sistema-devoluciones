@@ -18,6 +18,67 @@ const EMAILJS_PUBLIC_KEY = 'NPuNEema_2b9GzByp'; // ✅ Public Key configurado (p
 // EmailJS devuelve el detalle del fallo en .text, no en .message
 const describirError = (error) => error?.text || error?.message || String(error);
 
+const ETIQUETAS_ESTADO = {
+  registrada: 'Registrada',
+  aprobada_almacen: 'Aprobada en almacén',
+  requiere_correccion: 'Requiere corrección',
+  requiere_autorizacion: 'Requiere autorización',
+  autorizada: 'Autorizada',
+  rechazada: 'Rechazada',
+  registrada_pnv: 'Registrada PNV',
+  pendiente: 'Pendiente',
+  pendiente_pnv: 'Pendiente PNV',
+  pendiente_salida_notas: 'Pendiente salida de notas',
+  completa: 'Completa'
+};
+
+const etiquetaEstado = (estado) =>
+  ETIQUETAS_ESTADO[estado] || String(estado || 'N/A').replaceAll('_', ' ');
+
+const textosDevolucion = (nombreProceso, numeroNota) => ({
+  asunto: `📦 Nueva Devolución Pendiente - ${numeroNota}`,
+  titulo: '📦 Nueva Devolución Pendiente',
+  mensaje: `Se ha asignado una nueva devolución a ${nombreProceso} que requiere su atención.`,
+  etiqueta_fecha: 'Fecha de Devolución',
+  etiqueta_motivo: 'Motivo de Devolución',
+  accion: 'Por favor, revise esta devolución en el sistema y tome las acciones correspondientes.',
+  nombre_sistema: 'Sistema de Devoluciones'
+});
+
+const textosCancelacion = (pendiente, numeroNota) => ({
+  asunto: `📦 Nueva Cancelación Pendiente - ${numeroNota}`,
+  titulo: '📦 Nueva Cancelación Pendiente',
+  mensaje: `Se registró la cancelación de la nota ${numeroNota}. ${pendiente.mensajeFalta}`,
+  etiqueta_fecha: 'Fecha de la Nota',
+  etiqueta_motivo: 'Motivo de Cancelación',
+  accion: pendiente.accion,
+  nombre_sistema: 'Sistema de Devoluciones'
+});
+
+const completarTextosCorreo = (payload, proceso) => {
+  if (payload?.asunto && payload?.titulo) return payload;
+
+  const numero = payload?.numero_nota || '';
+  const esCancelacion = String(proceso || '').startsWith('cancelacion_');
+  const textos = esCancelacion
+    ? {
+        asunto: `📦 Nueva Cancelación Pendiente - ${numero}`,
+        titulo: '📦 Nueva Cancelación Pendiente',
+        mensaje: 'Se registró una cancelación que requiere su atención.',
+        etiqueta_fecha: 'Fecha de la Nota',
+        etiqueta_motivo: 'Motivo de Cancelación',
+        accion: 'Por favor, revise esta cancelación en el sistema y marque la parte pendiente.',
+        nombre_sistema: 'Sistema de Devoluciones'
+      }
+    : textosDevolucion(payload?.proceso || 'el área correspondiente', numero);
+
+  return {
+    ...textos,
+    ...payload,
+    estado: etiquetaEstado(payload?.estado)
+  };
+};
+
 /**
  * 📝 Registrar el envío en la bitácora
  * Nunca interrumpe el envío: si la tabla no existe, solo avisa en consola.
@@ -64,7 +125,8 @@ export const reenviarNotificacion = async (log) => {
   const devolucion = { id: log.devolucion_id, numero_nota: log.numero_nota };
 
   try {
-    await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, log.payload, EMAILJS_PUBLIC_KEY);
+    const payload = completarTextosCorreo(log.payload, log.proceso);
+    await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, payload, EMAILJS_PUBLIC_KEY);
 
     await registrarEnvio({
       devolucion,
@@ -72,7 +134,7 @@ export const reenviarNotificacion = async (log) => {
       destinatarios,
       origen: log.origen,
       exito: true,
-      payload: log.payload,
+      payload,
       reenvio: true
     });
 
@@ -156,16 +218,18 @@ export const enviarNotificacionEmail = async (devolucionData, procesoNuevo, proc
     // EmailJS permite múltiples destinatarios separados por comas en to_email
     const todosLosEmails = emailsDestinatarios.join(', '); // Unir todos los emails con comas
     
+    const numeroNota = devolucionData.numero_nota || devolucionData.id;
     const emailData = {
       to_email: todosLosEmails, // Todos los destinatarios en un solo campo
-      numero_nota: devolucionData.numero_nota || devolucionData.id,
+      numero_nota: numeroNota,
       cliente: devolucionData.cliente,
       empresa: devolucionData.empresa,
       motivo: devolucionData.motivo_devolucion_general,
       proceso: nombreProceso,
       fecha_devolucion: new Date(devolucionData.fecha_devolucion).toLocaleDateString('es-MX'),
       vendedor: devolucionData.vendedor_nombre || 'N/A',
-      estado: devolucionData.estado_actual
+      estado: etiquetaEstado(devolucionData.estado_actual),
+      ...textosDevolucion(nombreProceso, numeroNota)
     };
 
     console.log('📤 [EMAILJS] Configuración:');
@@ -267,6 +331,126 @@ const obtenerEmailsConfigurados = async (proceso) => {
  * 1. Los configurados en el panel de Notificaciones
  * 2. Si no hay ninguno, los usuarios del sistema con el rol correspondiente
  */
+/**
+ * Avisa al rol que todavía debe marcar su parte de una cancelación.
+ * Solo se usa al crear. Si ya quedó completa, no se envía nada.
+ */
+export const enviarNotificacionCancelacion = async (cancelacion) => {
+  if (!cancelacion) {
+    return { success: true, skipped: true };
+  }
+
+  if (cancelacion.estado === 'completa' || (cancelacion.cancelada_salida_notas && cancelacion.cancelada_pnv)) {
+    return { success: true, skipped: true, reason: 'Cancelación completa' };
+  }
+
+  const pendientes = [];
+  if (!cancelacion.cancelada_salida_notas) {
+    pendientes.push({
+      procesoDestino: 'almacen',
+      procesoLog: 'cancelacion_almacen',
+      nombreProceso: 'Almacén',
+      mensajeFalta: 'Falta que almacén marque la salida de notas.',
+      accion: 'Por favor, marque la cancelación en salida de notas desde el sistema.'
+    });
+  }
+  if (!cancelacion.cancelada_pnv) {
+    pendientes.push({
+      procesoDestino: 'credito',
+      procesoLog: 'cancelacion_credito',
+      nombreProceso: 'Crédito y Cobranza',
+      mensajeFalta: 'Falta que crédito y cobranza marque el PNV.',
+      accion: 'Por favor, marque la cancelación en PNV desde el sistema.'
+    });
+  }
+
+  const resultados = [];
+  for (const pendiente of pendientes) {
+    resultados.push(await enviarAvisoCancelacion(cancelacion, pendiente));
+  }
+
+  const fallidos = resultados.filter((resultado) => !resultado.success);
+  return {
+    success: fallidos.length === 0,
+    skipped: resultados.every((resultado) => resultado.skipped),
+    resultados
+  };
+};
+
+const enviarAvisoCancelacion = async (cancelacion, pendiente) => {
+  const registro = { id: null, numero_nota: cancelacion.numero_nota };
+
+  try {
+    const { emails: emailsDestinatarios, origen } = await obtenerEmailsPorProceso(pendiente.procesoDestino);
+
+    if (!emailsDestinatarios || emailsDestinatarios.length === 0) {
+      await registrarEnvio({
+        devolucion: registro,
+        proceso: pendiente.procesoLog,
+        destinatarios: [],
+        origen,
+        exito: false,
+        error: 'No hay destinatarios configurados para este proceso'
+      });
+      return { success: true, skipped: true, reason: 'No hay destinatarios' };
+    }
+
+    const emailData = {
+      to_email: emailsDestinatarios.join(', '),
+      numero_nota: cancelacion.numero_nota,
+      cliente: cancelacion.cliente,
+      empresa: cancelacion.empresa,
+      motivo: cancelacion.motivo,
+      proceso: pendiente.nombreProceso,
+      fecha_devolucion: cancelacion.fecha_nota
+        ? new Date(`${cancelacion.fecha_nota}T00:00:00`).toLocaleDateString('es-MX')
+        : 'N/A',
+      vendedor: cancelacion.vendedor_nombre || 'N/A',
+      estado: etiquetaEstado(cancelacion.estado),
+      ...textosCancelacion(pendiente, cancelacion.numero_nota)
+    };
+
+    try {
+      const resultado = await emailjs.send(
+        EMAILJS_SERVICE_ID,
+        EMAILJS_TEMPLATE_ID,
+        emailData,
+        EMAILJS_PUBLIC_KEY
+      );
+
+      await registrarEnvio({
+        devolucion: registro,
+        proceso: pendiente.procesoLog,
+        destinatarios: emailsDestinatarios,
+        origen,
+        exito: true,
+        payload: emailData
+      });
+
+      return {
+        success: true,
+        data: resultado,
+        enviados: emailsDestinatarios.length,
+        destinatarios: emailsDestinatarios
+      };
+    } catch (error) {
+      const mensaje = describirError(error);
+      await registrarEnvio({
+        devolucion: registro,
+        proceso: pendiente.procesoLog,
+        destinatarios: emailsDestinatarios,
+        origen,
+        exito: false,
+        error: mensaje,
+        payload: emailData
+      });
+      return { success: false, error: mensaje, destinatarios: emailsDestinatarios };
+    }
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+};
+
 const obtenerEmailsPorProceso = async (proceso) => {
   try {
     const emailsConfigurados = await obtenerEmailsConfigurados(proceso);

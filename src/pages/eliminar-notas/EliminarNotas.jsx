@@ -1,10 +1,23 @@
-import { Search, X, Trash2, AlertTriangle } from 'lucide-react';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { Search, X, Trash2, AlertTriangle, Package, Ban } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import useDevolucionesStore from '../../stores/devolucionesStore';
+import useCancelacionesStore, { ESTADOS_CANCELACION } from '../../stores/cancelacionesStore';
 import './EliminarNotas.css';
 
+const formatFechaNota = (fecha) => {
+  if (!fecha) return '-';
+  const soloFecha = String(fecha).slice(0, 10);
+  const [anio, mes, dia] = soloFecha.split('-');
+  if (anio && mes && dia) return `${dia}/${mes}/${anio}`;
+  return soloFecha;
+};
+
 const EliminarNotas = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabActiva = searchParams.get('tab') === 'cancelaciones' ? 'cancelaciones' : 'devoluciones';
+
   const {
     devoluciones,
     searchResults,
@@ -17,25 +30,33 @@ const EliminarNotas = () => {
     searchHasMore
   } = useDevolucionesStore();
 
+  const {
+    cancelaciones,
+    fetchCancelaciones,
+    eliminarCancelacion,
+    loading: loadingCancelaciones,
+    error: errorCancelaciones
+  } = useCancelacionesStore();
+
   const [searchTerm, setSearchTerm] = useState("");
   const [searchDebounceTimer, setSearchDebounceTimer] = useState(null);
-  const [deleteConfirm, setDeleteConfirm] = useState(null); // ID de la nota a eliminar
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
   const observerTarget = useRef(null);
-  const isLoadingMore = useRef(false); // Prevenir cargas múltiples simultáneas
+  const isLoadingMore = useRef(false);
 
-  // Carga inicial
   useEffect(() => {
     fetchDevoluciones({}, true);
+    fetchCancelaciones();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Búsqueda con debounce
   useEffect(() => {
+    if (tabActiva !== 'devoluciones') return;
+
     if (searchDebounceTimer) {
       clearTimeout(searchDebounceTimer);
     }
 
-    // Resetear flag de carga al cambiar búsqueda
     isLoadingMore.current = false;
 
     if (searchTerm.trim() === "") {
@@ -54,30 +75,26 @@ const EliminarNotas = () => {
       if (timer) clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm]);
+  }, [searchTerm, tabActiva]);
 
-  // Infinite scroll con IntersectionObserver
   useEffect(() => {
+    if (tabActiva !== 'devoluciones') return;
+
     const currentHasMore = searchTerm.trim() !== "" ? searchHasMore : hasMore;
     const isLoading = loading || searchLoading;
 
-    // No crear observer si no hay más datos
     if (!currentHasMore) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        // Solo cargar si está intersectando, no está cargando, y no hay una carga en progreso
         if (entries[0].isIntersecting && !isLoading && !isLoadingMore.current && currentHasMore) {
           isLoadingMore.current = true;
 
-          // Cargar más datos según si hay búsqueda activa o no
           const loadPromise = searchTerm.trim() !== ""
             ? searchDevoluciones(searchTerm, {}, false)
             : fetchDevoluciones({}, false);
 
-          // Liberar el flag después de que termine la carga
           loadPromise.finally(() => {
-            // Pequeño delay para evitar cargas inmediatas consecutivas
             setTimeout(() => {
               isLoadingMore.current = false;
             }, 300);
@@ -97,7 +114,19 @@ const EliminarNotas = () => {
         observer.unobserve(currentTarget);
       }
     };
-  }, [hasMore, searchHasMore, loading, searchLoading, searchTerm, fetchDevoluciones, searchDevoluciones]);
+  }, [tabActiva, hasMore, searchHasMore, loading, searchLoading, searchTerm, fetchDevoluciones, searchDevoluciones]);
+
+  const cambiarTab = (tab) => {
+    setSearchTerm("");
+    setDeleteConfirm(null);
+    resetSearch();
+    isLoadingMore.current = false;
+    if (tab === 'cancelaciones') {
+      setSearchParams({ tab: 'cancelaciones' });
+      return;
+    }
+    setSearchParams({});
+  };
 
   const limpiarBusqueda = () => {
     setSearchTerm("");
@@ -105,9 +134,8 @@ const EliminarNotas = () => {
     isLoadingMore.current = false;
   };
 
-  const handleDelete = async (id) => {
+  const handleDeleteDevolucion = async (id) => {
     const { deleteDevolucion } = useDevolucionesStore.getState();
-
     const result = await deleteDevolucion(id);
 
     if (result.success) {
@@ -119,8 +147,6 @@ const EliminarNotas = () => {
         timer: 2000,
         showConfirmButton: false
       });
-      // No es necesario recargar, el store ya actualizó el estado
-      // eliminando el registro de ambas listas (devoluciones y searchResults)
     } else {
       Swal.fire({
         icon: 'error',
@@ -132,19 +158,114 @@ const EliminarNotas = () => {
     }
   };
 
-  const dataToShow = searchTerm.trim() !== "" ? searchResults : devoluciones;
+  const handleDeleteCancelacion = async (id) => {
+    const result = await eliminarCancelacion(id);
+
+    if (result.success) {
+      setDeleteConfirm(null);
+      Swal.fire({
+        icon: 'success',
+        title: 'Eliminado',
+        text: 'La cancelación ha sido eliminada exitosamente.',
+        timer: 2000,
+        showConfirmButton: false
+      });
+    } else {
+      Swal.fire({
+        icon: 'error',
+        title: 'Error al eliminar',
+        text: result.error,
+        confirmButtonColor: '#dc3545'
+      });
+      setDeleteConfirm(null);
+    }
+  };
+
+  const devolucionesToShow = searchTerm.trim() !== "" ? searchResults : devoluciones;
+
+  const cancelacionesToShow = useMemo(() => {
+    const texto = searchTerm.trim().toLowerCase();
+    if (!texto) return cancelaciones;
+    return cancelaciones.filter((item) => {
+      const estadoLabel = ESTADOS_CANCELACION[item.estado]?.label || item.estado || '';
+      return (
+        item.numero_nota?.toLowerCase().includes(texto)
+        || item.cliente?.toLowerCase().includes(texto)
+        || item.vendedor_nombre?.toLowerCase().includes(texto)
+        || item.empresa?.toLowerCase().includes(texto)
+        || item.motivo?.toLowerCase().includes(texto)
+        || estadoLabel.toLowerCase().includes(texto)
+      );
+    });
+  }, [cancelaciones, searchTerm]);
+
+  const renderAcciones = (id, onDelete) => (
+    deleteConfirm === id ? (
+      <div className="btn-group" role="group">
+        <button
+          className="btn btn-sm btn-success"
+          onClick={() => onDelete(id)}
+        >
+          Sí
+        </button>
+        <button
+          className="btn btn-sm btn-secondary"
+          onClick={() => setDeleteConfirm(null)}
+        >
+          No
+        </button>
+      </div>
+    ) : (
+      <button
+        className="btn btn-sm btn-danger"
+        onClick={() => setDeleteConfirm(id)}
+        title="Eliminar registro"
+      >
+        <Trash2 size={18} />
+      </button>
+    )
+  );
+
+  const cargandoDevoluciones = loading || searchLoading;
+  const sinDevoluciones = devolucionesToShow.length === 0 && !cargandoDevoluciones;
+  const sinCancelaciones = cancelacionesToShow.length === 0 && !loadingCancelaciones;
 
   return (
-    <div className="container-fluid py-4">
-      {/* Header */}
+    <div className="container-fluid py-4 eliminar-notas-page">
       <div className="card border-danger mb-4 shadow-sm">
         <div className="card-header bg-danger text-white">
           <h1 className="h3 mb-0 fw-bold">Eliminar Notas</h1>
-          <p className="mb-0 opacity-75">Busca y elimina registros de devoluciones</p>
+          <p className="mb-0 opacity-75">
+            {tabActiva === 'cancelaciones'
+              ? 'Busca y elimina registros de cancelaciones'
+              : 'Busca y elimina registros de devoluciones'}
+          </p>
         </div>
       </div>
 
-      {/* Buscador */}
+      <ul className="nav nav-tabs eliminar-notas-tabs mb-4">
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'devoluciones' ? 'active' : ''}`}
+            onClick={() => cambiarTab('devoluciones')}
+          >
+            <Package size={18} />
+            Devoluciones
+          </button>
+        </li>
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'cancelaciones' ? 'active' : ''}`}
+            onClick={() => cambiarTab('cancelaciones')}
+          >
+            <Ban size={18} />
+            Cancelaciones
+          </button>
+        </li>
+      </ul>
+
       <div className="card mb-4">
         <div className="card-body">
           <div className="input-group mb-2">
@@ -165,108 +286,146 @@ const EliminarNotas = () => {
             )}
           </div>
           <small className="text-muted">
-            {searchLoading
+            {tabActiva === 'devoluciones' && searchLoading
               ? '🔍 Buscando en el servidor...'
-              : '💡 La búsqueda se realiza automáticamente. Haz scroll para cargar más registros.'}
+              : tabActiva === 'devoluciones'
+                ? '💡 La búsqueda se realiza automáticamente. Haz scroll para cargar más registros.'
+                : '💡 La búsqueda se realiza automáticamente sobre las cancelaciones.'}
           </small>
         </div>
       </div>
 
-      {/* Tabla */}
+      {tabActiva === 'cancelaciones' && errorCancelaciones && (
+        <div className="alert alert-danger mb-4">{errorCancelaciones}</div>
+      )}
+
       <div className="card">
         <div className="card-body p-0">
-          {dataToShow.length === 0 && !loading && !searchLoading ? (
+          {tabActiva === 'devoluciones' ? (
+            sinDevoluciones ? (
+              <div className="text-center py-5">
+                <p className="text-muted">No se encontraron registros</p>
+              </div>
+            ) : (
+              <>
+                <div className="table-responsive" style={{ maxHeight: 'calc(100vh - 460px)', overflowY: 'auto' }}>
+                  <table className="table table-hover table-striped align-middle mb-0">
+                    <thead className="table-light sticky-top">
+                      <tr>
+                        <th>Nota</th>
+                        <th>Fecha</th>
+                        <th>Cliente</th>
+                        <th>Empresa</th>
+                        <th>Vendedor</th>
+                        <th>Estado</th>
+                        <th>Proceso en</th>
+                        <th className="text-center">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {devolucionesToShow.map((dev) => (
+                        <tr key={dev.id}>
+                          <td className="fw-semibold">{dev.numero_nota || '-'}</td>
+                          <td>{dev.fecha_devolucion ? new Date(dev.fecha_devolucion).toLocaleDateString() : '-'}</td>
+                          <td>{dev.cliente || '-'}</td>
+                          <td>
+                            <span className="badge bg-secondary">
+                              {dev.empresa || '-'}
+                            </span>
+                          </td>
+                          <td>{dev.vendedor_nombre || '-'}</td>
+                          <td>
+                            <span className="badge-estado badge bg-info">
+                              {dev.estado_actual?.replace(/_/g, ' ') || '-'}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="badge bg-secondary">
+                              {dev.proceso_en || '-'}
+                            </span>
+                          </td>
+                          <td className="text-center">
+                            {renderAcciones(dev.id, handleDeleteDevolucion)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div ref={observerTarget} style={{ height: '20px' }}></div>
+
+                {cargandoDevoluciones && devolucionesToShow.length > 0 && (
+                  <div className="card-footer text-center py-3">
+                    <div className="spinner-border spinner-border-sm text-primary me-2" role="status">
+                      <span className="visually-hidden">Cargando...</span>
+                    </div>
+                    <small className="text-muted">Cargando más registros...</small>
+                  </div>
+                )}
+
+                {!cargandoDevoluciones && devolucionesToShow.length > 0 &&
+                 !(searchTerm.trim() !== "" ? searchHasMore : hasMore) && (
+                  <div className="card-footer text-center py-2">
+                    <small className="text-success">✓ No hay más registros para mostrar</small>
+                  </div>
+                )}
+              </>
+            )
+          ) : sinCancelaciones ? (
             <div className="text-center py-5">
-              <p className="text-muted">No se encontraron registros</p>
+              <p className="text-muted">No se encontraron cancelaciones</p>
             </div>
           ) : (
             <>
-              <div className="table-responsive" style={{ maxHeight: 'calc(100vh - 400px)', overflowY: 'auto' }}>
-                <table className="table table-hover table-striped align-middle mb-0">
-                  <thead className="table-light sticky-top">
-                    <tr>
-                      <th>Nota</th>
-                      <th>Fecha</th>
-                      <th>Cliente</th>
-                      <th>Empresa</th>
-                      <th>Vendedor</th>
-                      <th>Estado</th>
-                      <th>Proceso en</th>
-                      <th className="text-center">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dataToShow.map((dev) => (
-                      <tr key={dev.id}>
-                        <td className="fw-semibold">{dev.numero_nota || '-'}</td>
-                        <td>{dev.fecha_devolucion ? new Date(dev.fecha_devolucion).toLocaleDateString() : '-'}</td>
-                        <td>{dev.cliente || '-'}</td>
-                        <td>
-                          <span className="badge bg-secondary">
-                            {dev.empresa || '-'}
-                          </span>
-                        </td>
-                        <td>{dev.vendedor_nombre || '-'}</td>
-                        <td>
-                          <span className={`badge-estado badge bg-info`}>
-                            {dev.estado_actual?.replace(/_/g, ' ') || '-'}
-                          </span>
-                        </td>
-                        <td>
-                          <span className="badge bg-secondary">
-                            {dev.proceso_en || '-'}
-                          </span>
-                        </td>
-                        <td className="text-center">
-                          {deleteConfirm === dev.id ? (
-                            <div className="btn-group" role="group">
-                              <button
-                                className="btn btn-sm btn-success"
-                                onClick={() => handleDelete(dev.id)}
-                              >
-                                Sí
-                              </button>
-                              <button
-                                className="btn btn-sm btn-secondary"
-                                onClick={() => setDeleteConfirm(null)}
-                              >
-                                No
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              className="btn btn-sm btn-danger"
-                              onClick={() => setDeleteConfirm(dev.id)}
-                              title="Eliminar registro"
-                            >
-                              <Trash2 size={18} />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Observer target para infinite scroll */}
-              <div ref={observerTarget} style={{ height: '20px' }}></div>
-
-              {/* Loading indicator cuando carga más datos */}
-              {(loading || searchLoading) && dataToShow.length > 0 && (
-                <div className="card-footer text-center py-3">
-                  <div className="spinner-border spinner-border-sm text-primary me-2" role="status">
+              {loadingCancelaciones && cancelacionesToShow.length === 0 ? (
+                <div className="text-center py-5">
+                  <div className="spinner-border text-danger mb-3" role="status">
                     <span className="visually-hidden">Cargando...</span>
                   </div>
-                  <small className="text-muted">Cargando más registros...</small>
+                  <p className="text-muted mb-0">Cargando cancelaciones...</p>
                 </div>
-              )}
-
-              {/* Mensaje cuando no hay más datos */}
-              {!loading && !searchLoading && dataToShow.length > 0 &&
-               !(searchTerm.trim() !== "" ? searchHasMore : hasMore) && (
-                <div className="card-footer text-center py-2">
-                  <small className="text-success">✓ No hay más registros para mostrar</small>
+              ) : (
+                <div className="table-responsive" style={{ maxHeight: 'calc(100vh - 460px)', overflowY: 'auto' }}>
+                  <table className="table table-hover table-striped align-middle mb-0">
+                    <thead className="table-light sticky-top">
+                      <tr>
+                        <th>Nota</th>
+                        <th>Fecha</th>
+                        <th>Cliente</th>
+                        <th>Empresa</th>
+                        <th>Vendedor</th>
+                        <th>Estado</th>
+                        <th className="text-center">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cancelacionesToShow.map((item) => {
+                        const estadoInfo = ESTADOS_CANCELACION[item.estado] || ESTADOS_CANCELACION.pendiente;
+                        return (
+                          <tr key={item.id}>
+                            <td className="fw-semibold">{item.numero_nota || '-'}</td>
+                            <td>{formatFechaNota(item.fecha_nota)}</td>
+                            <td>{item.cliente || '-'}</td>
+                            <td>
+                              <span className="badge bg-secondary">
+                                {item.empresa || '-'}
+                              </span>
+                            </td>
+                            <td>{item.vendedor_nombre || '-'}</td>
+                            <td>
+                              <span className={`badge ${estadoInfo.badge}`}>
+                                {estadoInfo.label}
+                              </span>
+                            </td>
+                            <td className="text-center">
+                              {renderAcciones(item.id, handleDeleteCancelacion)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </>
@@ -274,7 +433,6 @@ const EliminarNotas = () => {
         </div>
       </div>
 
-      {/* Mensaje de advertencia */}
       <div className="alert alert-warning mt-4 d-flex align-items-center gap-2">
         <AlertTriangle size={20} />
         <div>

@@ -8,7 +8,7 @@ const DashboardLayout = () => {
   const { isCollapsed, closeSidebar, toggleSidebar } = useSidebar();
 
   return (
-    <div className="dashboard-layout d-flex">
+    <div className={`dashboard-layout d-flex ${isCollapsed ? 'menu-cerrado' : 'menu-abierto'}`}>
       {!isCollapsed && (
         <div
           className="sidebar-backdrop"
@@ -17,17 +17,23 @@ const DashboardLayout = () => {
         />
       )}
       <Sidebar />
+      <header className="app-topbar">
+        <button
+          type="button"
+          className="sidebar-hamburger"
+          onClick={toggleSidebar}
+          aria-label={isCollapsed ? 'Abrir menú' : 'Cerrar menú'}
+          aria-expanded={!isCollapsed}
+          title={isCollapsed ? 'Abrir menú' : 'Cerrar menú'}
+        >
+          <Menu size={22} />
+        </button>
+        <div className="app-topbar-title">
+          <strong>Sistema de notas</strong>
+          <span>Devoluciones y cancelaciones</span>
+        </div>
+      </header>
       <main className="main-content flex-grow-1">
-        {isCollapsed && (
-          <button
-            type="button"
-            className="sidebar-mobile-toggle"
-            onClick={toggleSidebar}
-            aria-label="Abrir menú"
-          >
-            <Menu size={22} />
-          </button>
-        )}
         <div className="container-fluid py-4">
           <Outlet />
         </div>

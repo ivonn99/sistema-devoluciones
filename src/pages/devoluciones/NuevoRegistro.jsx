@@ -266,7 +266,7 @@ const NuevoRegistro = () => {
   };
 
   return (
-    <div className="container-xl py-4">
+    <div className="container-xl py-4 nuevo-registro-page">
       <div className="card border-primary mb-4">
         <div className="card-header bg-primary text-white">
           <h1 className="h3 mb-0 d-flex align-items-center gap-3 fw-bold">
@@ -605,18 +605,6 @@ const NuevoRegistro = () => {
                 <div className="card-body">
                   <div className="row g-3">
                     <div className="col-md-6">
-                      <label className="form-label fw-semibold">Concepto/Sustancia</label>
-                      <input
-                        type="text"
-                        value={producto.concepto_sustancia}
-                        onChange={(e) => handleProductChange(index, 'concepto_sustancia', e.target.value)}
-                        required
-                        className="form-control"
-                        placeholder="Nombre del producto"
-                      />
-                    </div>
-
-                    <div className="col-md-6">
                       <label className="form-label fw-semibold">Cantidad</label>
                       <input
                         type="number"
@@ -626,6 +614,18 @@ const NuevoRegistro = () => {
                         onWheel={(e) => e.target.blur()}
                         required
                         className="form-control"
+                      />
+                    </div>
+
+                    <div className="col-md-6">
+                      <label className="form-label fw-semibold">Concepto/Sustancia</label>
+                      <input
+                        type="text"
+                        value={producto.concepto_sustancia}
+                        onChange={(e) => handleProductChange(index, 'concepto_sustancia', e.target.value)}
+                        required
+                        className="form-control"
+                        placeholder="Nombre del producto"
                       />
                     </div>
 

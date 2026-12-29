@@ -3,58 +3,87 @@
   min-height: 100vh;
   background: #f8fafc;
   position: relative;
+  padding-top: 64px;
 }
 
 .sidebar-backdrop {
-  display: none;
+  display: block;
+  position: fixed;
+  inset: 64px 0 0 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 999;
 }
 
 /* ========== CONTENIDO PRINCIPAL ========== */
 .main-content {
-  margin-left: 280px; /* Ancho del sidebar expandido */
+  margin-left: 280px;
   transition: margin-left 0.3s ease;
   overflow-x: hidden;
-  min-height: 100vh;
+  min-height: calc(100vh - 64px);
+  position: relative;
 }
 
-/* Ajuste cuando el sidebar está colapsado */
-.sidebar.collapsed ~ .main-content {
-  margin-left: 80px;
+.dashboard-layout.menu-cerrado .main-content {
+  margin-left: 0;
+}
+
+
+.app-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1100;
+  min-height: 64px;
+  padding: 0.75rem 1rem;
+  background: #1e293b;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.app-topbar-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-topbar-title strong {
+  color: #f8fafc;
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+
+.app-topbar-title span {
+  color: #94a3b8;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-hamburger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.sidebar-hamburger:hover {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 /* ========== RESPONSIVE ========== */
 @media (max-width: 768px) {
-  .sidebar-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    z-index: 999;
-  }
-
-  .sidebar-mobile-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: fixed;
-    top: 1rem;
-    left: 1rem;
-    z-index: 100;
-    width: 44px;
-    height: 44px;
-    border: none;
-    border-radius: 10px;
-    background: #1e293b;
-    color: white;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-    cursor: pointer;
-    transition: background 0.2s;
-  }
-
-  .sidebar-mobile-toggle:hover {
-    background: #334155;
-  }
-
   .main-content {
     margin-left: 0;
   }
@@ -63,10 +92,10 @@
     padding-left: 1rem;
     padding-right: 1rem;
   }
-}
 
-.sidebar-mobile-toggle {
-  display: none;
+  .app-topbar-title span {
+    display: none;
+  }
 }
 
 /* ========== SCROLLBAR PERSONALIZADO ========== */

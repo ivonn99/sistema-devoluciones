@@ -15,11 +15,15 @@ import PendientesCredito from './pages/devoluciones/PendientesCredito';
 import PendientesRepresentante from './pages/devoluciones/PendientesRepresentante';
 import Reportes from './pages/reportes/reportes';
 import Clientes from './pages/clientes/Clientes';
+import Vendedores from './pages/vendedores/Vendedores';
 import Usuarios from './pages/usuarios/Usuarios';
 import EliminarNotas from './pages/eliminar-notas/EliminarNotas';
 import ClientesPlantilla from './pages/clientes-plantilla/ClientesPlantilla';
 import Destinatarios from './pages/notificaciones/Destinatarios';
 import HistorialNotificaciones from './pages/notificaciones/HistorialNotificaciones';
+import NuevaCancelacion from './pages/cancelaciones/NuevaCancelacion';
+import Cancelaciones from './pages/cancelaciones/Cancelaciones';
+import PendientesCancelaciones from './pages/cancelaciones/PendientesCancelaciones';
 
 // Componente para rutas protegidas con verificación de rol
 const ProtectedRoute = ({ children, allowedRoles = null }) => {
@@ -73,6 +77,14 @@ function App() {
           <Route index element={<Dashboard />} />
         </Route>
 
+        {/* Listado de cancelaciones: visible como el dashboard */}
+        <Route
+          path="/cancelaciones"
+          element={<DashboardLayout />}
+        >
+          <Route index element={<Cancelaciones />} />
+        </Route>
+
         {/* ========== RUTAS PROTEGIDAS (CON DASHBOARDLAYOUT) ========== */}
         <Route
           element={
@@ -86,6 +98,24 @@ function App() {
           <Route 
             path="/devoluciones/nueva" 
             element={<NuevoRegistro />} 
+          />
+
+          {/* Nueva cancelación y pendientes: almacén, crédito y admin */}
+          <Route
+            path="/cancelaciones/nueva"
+            element={
+              <ProtectedRoute allowedRoles={['jefe_almacen', 'credito_cobranza', 'administrador']}>
+                <NuevaCancelacion />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/cancelaciones/pendientes"
+            element={
+              <ProtectedRoute allowedRoles={['jefe_almacen', 'credito_cobranza', 'administrador']}>
+                <PendientesCancelaciones />
+              </ProtectedRoute>
+            }
           />
 
           {/* Pendientes Almacén - Jefe de Almacén y Admin */}
@@ -134,6 +164,16 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['jefe_almacen', 'credito_cobranza', 'administrador']}>
                 <Clientes />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Vendedores - Almacén, Crédito y Admin */}
+          <Route
+            path="/vendedores"
+            element={
+              <ProtectedRoute allowedRoles={['jefe_almacen', 'credito_cobranza', 'administrador']}>
+                <Vendedores />
               </ProtectedRoute>
             }
           />

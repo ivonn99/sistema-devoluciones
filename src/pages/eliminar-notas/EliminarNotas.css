@@ -1,5 +1,31 @@
 /* EliminarNotas.css - Migrado a Bootstrap */
 
+.eliminar-notas-tabs .nav-link {
+  cursor: pointer;
+}
+
+[data-theme="dark"] .eliminar-notas-tabs {
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .eliminar-notas-tabs .nav-link {
+  color: #cbd5e1;
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .eliminar-notas-tabs .nav-link:hover,
+[data-theme="dark"] .eliminar-notas-tabs .nav-link:focus {
+  color: #f8fafc;
+  border-color: #334155 #334155 transparent;
+}
+
+[data-theme="dark"] .eliminar-notas-tabs .nav-link.active {
+  color: #93c5fd;
+  background: #1e293b;
+  border-color: #334155 #334155 #1e293b;
+}
+
 /* Estilos mínimos personalizados */
 
 /* Input de notas */

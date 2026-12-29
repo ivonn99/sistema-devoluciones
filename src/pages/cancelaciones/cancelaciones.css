@@ -1,0 +1,80 @@
+.cancelaciones-page .card {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.cancelacion-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cancelacion-marca {
+  min-width: 180px;
+}
+
+[data-theme="dark"] .cancelacion-marca.marcada {
+  background-color: #064e3b !important;
+  border-color: #34d399 !important;
+  color: #ecfdf5 !important;
+}
+
+[data-theme="dark"] .cancelacion-marca.pendiente {
+  background-color: #78350f !important;
+  border-color: #fbbf24 !important;
+  color: #fffbeb !important;
+}
+
+[data-theme="dark"] .cancelacion-marca .text-muted {
+  color: #e2e8f0 !important;
+}
+
+[data-theme="dark"] .cancelacion-marca .text-success {
+  color: #6ee7b7 !important;
+}
+
+[data-theme="dark"] .cancelacion-marca .text-warning {
+  color: #fcd34d !important;
+}
+
+.cancelaciones-table td,
+.cancelaciones-table th {
+  vertical-align: middle;
+}
+
+.tabla-scroll .table tbody tr.estado-cancelacion-pendiente {
+  border-left: 4px solid #6c757d !important;
+}
+
+.tabla-scroll .table tbody tr.estado-cancelacion-pendiente_pnv {
+  border-left: 4px solid #f59e0b !important;
+}
+
+.tabla-scroll .table tbody tr.estado-cancelacion-pendiente_salida_notas {
+  border-left: 4px solid #0dcaf0 !important;
+}
+
+.tabla-scroll .table tbody tr.estado-cancelacion-completa {
+  border-left: 4px solid #10b981 !important;
+}
+
+.tabla-scroll .table tbody tr.estado-cancelacion-rechazada {
+  border-left: 4px solid #ef4444 !important;
+}
+
+.cancelaciones-empty {
+  padding: 3rem 1rem;
+}
+
+.cancelaciones-page .bg-light {
+  background-color: #f8f9fa;
+}
+
+[data-theme="dark"] .cancelaciones-page .card-body.bg-light,
+[data-theme="dark"] .cancelaciones-page .bg-light {
+  background-color: #334155 !important;
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .cancelaciones-page .card-header.bg-warning {
+  color: #fffbeb !important;
+}

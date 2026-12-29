@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { History, RefreshCw, Search, Filter, Send, AlertCircle, CheckCircle2, XCircle } from 'lucide-react';
 import Swal from 'sweetalert2';
 import useNotificacionesLogStore from '../../stores/notificacionesLogStore';
-import { PROCESOS_NOTIFICABLES, getProcesoInfo } from '../../stores/destinatariosStore';
+import { PROCESOS_NOTIFICABLES, PROCESOS_HISTORIAL_CANCELACION, getProcesoInfo } from '../../stores/destinatariosStore';
 import { reenviarNotificacion } from '../../utils/emailServiceSimple';
 import NotificacionesTabs from './NotificacionesTabs';
 import './destinatarios.css';
@@ -209,6 +209,9 @@ const HistorialNotificaciones = () => {
               <select className="form-select" value={filtroProceso} onChange={(e) => setFiltroProceso(e.target.value)}>
                 <option value="todos">Todos los procesos</option>
                 {PROCESOS_NOTIFICABLES.map(proceso => (
+                  <option key={proceso.value} value={proceso.value}>{proceso.label}</option>
+                ))}
+                {PROCESOS_HISTORIAL_CANCELACION.map(proceso => (
                   <option key={proceso.value} value={proceso.value}>{proceso.label}</option>
                 ))}
               </select>

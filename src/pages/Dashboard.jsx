@@ -1,14 +1,18 @@
 // pages/Dashboard.jsx
-import { Package, FileText, CreditCard, Warehouse, Users, LogOut, Search, X, Filter, RefreshCw, UsersRound } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Package, FileText, CreditCard, Warehouse, Users, LogOut, Search, X, Filter, RefreshCw, UsersRound, Ban, List, FilePlus, Hourglass, LayoutGrid } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useState, useEffect, useCallback } from 'react';
 import useAuthStore from '../stores/authStore';
 import useDevolucionesStore from '../stores/devolucionesStore';
 import TablaDevoluciones from './devoluciones/TablaDevoluciones';
+import DashboardCancelaciones from './DashboardCancelaciones';
 import './Dashboard.css';
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const tabActiva = tabParam === 'devoluciones' || tabParam === 'cancelaciones' ? tabParam : 'accesos';
   const { user, signOut } = useAuthStore();
   const { 
     devoluciones,
@@ -217,6 +221,63 @@ const Dashboard = () => {
   };
 
   const accessItems = user ? accessConfig[user.rol] || [] : [];
+  const puedeGestionarCancelaciones = ['jefe_almacen', 'credito_cobranza', 'administrador'].includes(user?.rol);
+  const cancelacionesAccessItems = [
+    {
+      path: '/cancelaciones',
+      icon: List,
+      title: 'Listado',
+      description: 'Consultar el estado de las notas canceladas'
+    },
+    ...(puedeGestionarCancelaciones ? [
+      {
+        path: '/cancelaciones/nueva',
+        icon: FilePlus,
+        title: 'Nueva cancelación',
+        description: 'Registrar la cancelación de una nota'
+      },
+      {
+        path: '/cancelaciones/pendientes',
+        icon: Hourglass,
+        title: 'Pendientes',
+        description: 'Marcar tu parte de las cancelaciones'
+      }
+    ] : [])
+  ];
+
+  const renderAccesos = (titulo, items, iconClass) => (
+    <section className="mb-4">
+      <h2 className="h5 fw-semibold text-dark mb-3 pb-2 border-bottom">{titulo}</h2>
+      <div className="row g-3">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.path} className="col-12 col-sm-6 col-lg-4">
+              <button
+                onClick={() => navigate(item.path)}
+                className="card w-100 h-100 text-start border-0 shadow-sm hover-lift"
+                style={{ cursor: 'pointer' }}
+              >
+                <div className="card-body">
+                  <Icon size={24} className={`${iconClass} mb-2`} />
+                  <h3 className="h6 fw-semibold text-dark mb-1">{item.title}</h3>
+                  <p className="small text-muted mb-0">{item.description}</p>
+                </div>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+
+  const cambiarTab = (tab) => {
+    if (tab === 'accesos') {
+      setSearchParams({});
+      return;
+    }
+    setSearchParams({ tab });
+  };
 
   return (
     <div>
@@ -260,33 +321,50 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {/* Accesos rápidos - Solo si hay usuario */}
-        {user && accessItems.length > 0 && (
-          <section className="mb-4">
-            <h2 className="h5 fw-semibold text-dark mb-3 pb-2 border-bottom">Accesos Rápidos</h2>
-            <div className="row g-3">
-              {accessItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.path} className="col-12 col-sm-6 col-lg-4">
-                    <button
-                      onClick={() => navigate(item.path)}
-                      className="card w-100 h-100 text-start border-0 shadow-sm hover-lift"
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <div className="card-body">
-                        <Icon size={24} className="text-primary mb-2" />
-                        <h3 className="h6 fw-semibold text-dark mb-1">{item.title}</h3>
-                        <p className="small text-muted mb-0">{item.description}</p>
-                      </div>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+        <ul className="nav nav-tabs dashboard-tabs mb-4">
+          <li className="nav-item">
+            <button
+              type="button"
+              className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'accesos' ? 'active' : ''}`}
+              onClick={() => cambiarTab('accesos')}
+            >
+              <LayoutGrid size={18} />
+              Accesos rápidos
+            </button>
+          </li>
+          <li className="nav-item">
+            <button
+              type="button"
+              className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'devoluciones' ? 'active' : ''}`}
+              onClick={() => cambiarTab('devoluciones')}
+            >
+              <Package size={18} />
+              Devoluciones
+            </button>
+          </li>
+          <li className="nav-item">
+            <button
+              type="button"
+              className={`nav-link d-flex align-items-center gap-2 ${tabActiva === 'cancelaciones' ? 'active' : ''}`}
+              onClick={() => cambiarTab('cancelaciones')}
+            >
+              <Ban size={18} />
+              Cancelaciones
+            </button>
+          </li>
+        </ul>
+
+        {tabActiva === 'accesos' && (
+          <>
+            {user && accessItems.length > 0 && renderAccesos('Devoluciones', accessItems, 'text-primary')}
+            {renderAccesos('Cancelaciones', cancelacionesAccessItems, 'text-danger')}
+          </>
         )}
 
+        {tabActiva === 'cancelaciones' && <DashboardCancelaciones />}
+
+        {tabActiva === 'devoluciones' && (
+        <>
         {/* Sección de métricas */}
         <section className="mb-4">
           <div className="d-flex justify-content-between align-items-center mb-3">
@@ -546,6 +624,8 @@ const Dashboard = () => {
             onLoadMore={handleLoadMore}
           />
         </section>
+        </>
+        )}
     </div>
   );
 };

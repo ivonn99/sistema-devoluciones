@@ -1,20 +1,21 @@
 .sidebar {
   width: 280px;
-  height: 100vh;
+  height: calc(100vh - 64px);
   background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
   color: white;
   display: flex;
   flex-direction: column;
   position: fixed;
   left: 0;
-  top: 0;
+  top: 64px;
   transition: width 0.3s ease, transform 0.3s ease;
   z-index: 1000;
   box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
 }
 
 .sidebar.collapsed {
-  width: 80px;
+  transform: translateX(-100%);
+  pointer-events: none;
 }
 
 /* Header */
@@ -40,29 +41,16 @@
 }
 
 .sidebar-brand h2 {
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   font-weight: 700;
   margin: 0;
   color: white;
+  line-height: 1.2;
 }
 
-.collapse-btn {
-  background: rgba(255, 255, 255, 0.1);
-  border: none;
-  color: white;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.2s;
-  flex-shrink: 0;
-}
-
-.collapse-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
+.sidebar-brand p {
+  margin: 0.15rem 0 0;
+  white-space: nowrap;
 }
 
 /* User Info */
@@ -180,9 +168,50 @@
   text-align: center;
 }
 
-.sidebar.collapsed .nav-item {
-  justify-content: center;
-  padding: 0.75rem;
+.nav-group {
+  margin-bottom: 0.35rem;
+}
+
+.nav-group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.nav-group-toggle:hover,
+.nav-group.active .nav-group-toggle {
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+}
+
+.nav-group.active .nav-group-toggle {
+  box-shadow: inset 3px 0 0 #3b82f6;
+}
+
+.nav-group-chevron {
+  margin-left: auto;
+  transition: transform 0.2s;
+}
+
+.nav-group-chevron.open {
+  transform: rotate(180deg);
+}
+
+.nav-group-items {
+  padding: 0.25rem 0 0.35rem 0.75rem;
+}
+
+.nav-subitem {
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 0.25rem;
 }
 
 /* Footer */
@@ -217,10 +246,6 @@
   color: white;
 }
 
-.sidebar.collapsed .theme-toggle-btn span {
-  display: none;
-}
-
 .logout-btn {
   width: 100%;
   display: flex;
@@ -242,10 +267,6 @@
   background: rgba(239, 68, 68, 0.2);
   border-color: rgba(239, 68, 68, 0.5);
   color: #ef4444;
-}
-
-.sidebar.collapsed .logout-btn span {
-  display: none;
 }
 
 /* Responsive */

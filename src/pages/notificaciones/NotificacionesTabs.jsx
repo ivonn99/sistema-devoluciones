@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { Users, History } from 'lucide-react';
 
 const NotificacionesTabs = () => (
-  <ul className="nav nav-tabs mb-4">
+  <ul className="nav nav-tabs notificaciones-tabs mb-4">
     <li className="nav-item">
       <NavLink
         to="/notificaciones/destinatarios"

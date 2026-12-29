@@ -1,5 +1,31 @@
 /* Reportes.css - Migrado a Bootstrap */
 
+.reportes-tabs .nav-link {
+  cursor: pointer;
+}
+
+[data-theme="dark"] .reportes-tabs {
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .reportes-tabs .nav-link {
+  color: #cbd5e1;
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .reportes-tabs .nav-link:hover,
+[data-theme="dark"] .reportes-tabs .nav-link:focus {
+  color: #f8fafc;
+  border-color: #334155 #334155 transparent;
+}
+
+[data-theme="dark"] .reportes-tabs .nav-link.active {
+  color: #93c5fd;
+  background: #1e293b;
+  border-color: #334155 #334155 #1e293b;
+}
+
 /* Estilos mínimos personalizados */
 
 /* Cards de métricas */
@@ -283,4 +309,25 @@
   background-color: #1e293b !important;
   border-bottom-color: #334155 !important;
   color: #f1f5f9;
+}
+
+[data-theme="dark"] .recharts-cartesian-axis-tick text,
+[data-theme="dark"] .recharts-legend-item-text,
+[data-theme="dark"] .recharts-text {
+  fill: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .recharts-cartesian-grid line {
+  stroke: #334155;
+}
+
+[data-theme="dark"] .recharts-default-tooltip {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] .recharts-tooltip-label,
+[data-theme="dark"] .recharts-tooltip-item {
+  color: #f1f5f9 !important;
 }

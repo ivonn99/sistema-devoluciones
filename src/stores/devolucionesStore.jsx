@@ -462,6 +462,17 @@ const useDevolucionesStore = create((set, get) => ({
     try {
       const { productos, cliente_id: _clienteId, ...devolucionInfo } = devolucionData;
 
+      const { data: validacionNota, error: errorValidacion } = await supabase
+        .rpc('validar_nota_para_devolucion', {
+          p_numero_nota: devolucionInfo.numero_nota,
+          p_empresa: devolucionInfo.empresa
+        });
+
+      if (errorValidacion) throw errorValidacion;
+      if (validacionNota && validacionNota.ok === false) {
+        throw new Error(validacionNota.motivo || 'Esa nota ya tiene una cancelación para esta empresa');
+      }
+
       const plazoMaximo = {
         'local': 7,
         'foraneo': 21,

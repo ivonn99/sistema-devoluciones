@@ -18,3 +18,25 @@
   border-bottom-color: #334155 !important;
   color: #f1f5f9;
 }
+
+[data-theme="dark"] .notificaciones-tabs {
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .notificaciones-tabs .nav-link {
+  color: #cbd5e1;
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .notificaciones-tabs .nav-link:hover,
+[data-theme="dark"] .notificaciones-tabs .nav-link:focus {
+  color: #f8fafc;
+  border-color: #334155 #334155 transparent;
+}
+
+[data-theme="dark"] .notificaciones-tabs .nav-link.active {
+  color: #93c5fd;
+  background: #1e293b;
+  border-color: #334155 #334155 #1e293b;
+}

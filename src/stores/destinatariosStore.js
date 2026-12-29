@@ -10,8 +10,19 @@ export const PROCESOS_NOTIFICABLES = [
   { value: 'representante', label: 'Representante/Administración', rolFallback: 'administrador', badge: 'bg-warning text-dark' }
 ];
 
+export const PROCESOS_HISTORIAL_CANCELACION = [
+  { value: 'cancelacion_almacen', label: 'Cancelación: salida de notas', badge: 'bg-info text-dark' },
+  { value: 'cancelacion_credito', label: 'Cancelación: PNV', badge: 'bg-warning text-dark' }
+];
+
+const PROCESOS_HISTORIAL = Object.fromEntries(
+  PROCESOS_HISTORIAL_CANCELACION.map((proceso) => [proceso.value, proceso])
+);
+
 export const getProcesoInfo = (proceso) =>
-  PROCESOS_NOTIFICABLES.find(p => p.value === proceso) || { value: proceso, label: proceso, badge: 'bg-secondary' };
+  PROCESOS_NOTIFICABLES.find(p => p.value === proceso)
+  || PROCESOS_HISTORIAL[proceso]
+  || { value: proceso, label: proceso, badge: 'bg-secondary' };
 
 const normalizarEmail = (email) => (email || '').trim().toLowerCase();
 

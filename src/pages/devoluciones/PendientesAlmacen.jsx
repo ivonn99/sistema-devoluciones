@@ -373,7 +373,7 @@ const PendientesAlmacen = () => {
   };
 
   return (
-    <div className="container-fluid py-4">
+    <div className="container-fluid py-4 pendientes-almacen">
       {/* Header */}
       <div className="card border-warning mb-4 shadow-sm">
         <div className="card-header bg-warning text-dark">

@@ -326,7 +326,7 @@ const PendientesCredito = () => {
   };
 
   return (
-    <div className="container-fluid py-4">
+    <div className="container-fluid py-4 pendientes-credito">
       {/* Header */}
       <div className="card border-primary mb-4 shadow-sm">
         <div className="card-header bg-primary text-white">
